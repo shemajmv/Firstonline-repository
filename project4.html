@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Quiz - Admin & Student</title>
+    <style>
+        :root { --primary: #2c3e50; --secondary: #3498db; --success: #27ae60; --danger: #e74c3c; --light: #ecf0f1; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 600px; margin-bottom: 20px; }
+        .hidden { display: none; }
+        .nav-buttons { margin-bottom: 20px; display: flex; gap: 10px; }
+        .nav-btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; background: #95a5a6; color: white; }
+        .active-nav { background: var(--primary) !important; }
+        
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: var(--secondary); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        .option-btn { background: white; color: var(--primary); border: 2px solid var(--secondary); margin-bottom: 8px; text-align: left; }
+        .option-btn:hover { background: #ebf5fb; }
+        
+        #feedback { margin-top: 15px; padding: 10px; border-radius: 6px; font-weight: bold; }
+        .correct { background: #d4edda; color: var(--success); }
+        .wrong { background: #f8d7da; color: var(--danger); }
+        #certificate { text-align: center; border: 5px double var(--primary); padding: 30px; }
+        
+        .admin-section { border-top: 1px solid #eee; margin-top: 20px; padding-top: 20px; }
+        .q-item { background: #f9f9f9; padding: 10px; margin: 5px 0; border-radius: 4px; display: flex; justify-content: space-between; }
+        .delete-btn { width: auto; padding: 5px 10px; background: var(--danger); margin: 0; }
+    </style>
+</head>
+<body>
+
+    <div class="nav-buttons">
+        <button class="nav-btn active-nav" id="btn-student-view" onclick="switchRole('student')">Student Portal</button>
+        <button class="nav-btn" id="btn-admin-view" onclick="switchRole('admin')">Admin Panel</button>
+    </div>
+
+    <!-- STUDENT LOGIN -->
+    <div id="student-login" class="card">
+        <h2>Student Login</h2>
+        <input type="text" id="student-name" placeholder="Your Full Name">
+        <input type="text" id="school-code" placeholder="School Code (e.g. SCH001)">
+        <button onclick="startQuiz()">Start Assessment</button>
+    </div>
+
+    <!-- QUIZ INTERFACE -->
+    <div id="quiz-screen" class="card hidden">
+        <h3 id="question-text">Question text</h3>
+        <div id="options-container"></div>
+        <div id="feedback" class="hidden"></div>
+        <button id="next-btn" class="hidden" onclick="loadNextQuestion()">Next Question</button>
+    </div>
+
+    <!-- CERTIFICATE -->
+    <div id="cert-screen" class="card hidden">
+        <div id="certificate">
+            <h1>CERTIFICATE</h1>
+            <p>This certifies that</p>
+            <h2 id="cert-name">[Name]</h2>
+            <p>From School: <b id="cert-code">[Code]</b></p>
+            <p>Score: <span id="cert-score">0</span>%</p>
+        </div>
+        <button onclick="location.reload()">Restart Quiz</button>
+    </div>
+
+    <!-- ADMIN PANEL -->
+    <div id="admin-panel" class="card hidden">
+        <h2>Question Manager</h2>
+        <div class="admin-section">
+            <h4>Add New Question</h4>
+            <input type="text" id="admin-q" placeholder="Question Text">
+            <input type="text" id="admin-o1" placeholder="Option 1">
+            <input type="text" id="admin-o2" placeholder="Option 2">
+            <input type="text" id="admin-o3" placeholder="Option 3">
+            <select id="admin-correct">
+                <option value="0">Option 1 is Correct</option>
+                <option value="1">Option 2 is Correct</option>
+                <option value="2">Option 3 is Correct</option>
+            </select>
+            <button style="background: var(--success);" onclick="addQuestion()">Add to Quiz</button>
+        </div>
+        
+        <div class="admin-section">
+            <h4>Current Questions</h4>
+            <div id="admin-q-list"></div>
+        </div>
+    </div>
+
+    <script>
+        // Data Persistence using LocalStorage
+        let questions = JSON.parse(localStorage.getItem('quizData')) || [
+            { q: "What is HTML?", a: ["Markup Language", "Programming Language", "Fruit"], correct: 0 },
+            { q: "What is 2+2?", a: ["3", "4", "5"], correct: 1 }
+        ];
+
+        let currentQIndex = 0;
+        let score = 0;
+        let studentName = "";
+        let schoolCode = "";
+
+        // UI Routing
+        function switchRole(role) {
+            document.querySelectorAll('.card').forEach(c => c.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active-nav'));
+            
+            if(role === 'student') {
+                document.getElementById('student-login').classList.remove('hidden');
+                document.getElementById('btn-student-view').classList.add('active-nav');
+            } else {
+                document.getElementById('admin-panel').classList.remove('hidden');
+                document.getElementById('btn-admin-view').classList.add('active-nav');
+                renderAdminList();
+            }
+        }
+
+        // Student Role Logic
+        function startQuiz() {
+            studentName = document.getElementById('student-name').value;
+            schoolCode = document.getElementById('school-code').value;
+            if(!studentName || !schoolCode) return alert("Please enter your name and school code!");
+            
+            document.getElementById('student-login').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            showQuestion();
+        }
+
+        function showQuestion() {
+            const q = questions[currentQIndex];
+            document.getElementById('question-text').innerText = `Q${currentQIndex + 1}: ${q.q}`;
+            const container = document.getElementById('options-container');
+            container.innerHTML = "";
+            document.getElementById('feedback').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+
+            q.a.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "option-btn";
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    const btns = container.querySelectorAll('button');
+                    btns.forEach(b => b.disabled = true);
+                    const isCorrect = idx === q.correct;
+                    if(isCorrect) score++;
+                    
+                    const fb = document.getElementById('feedback');
+                    fb.innerText = isCorrect ? "Correct!" : `Wrong! Correct answer: ${q.a[q.correct]}`;
+                    fb.className = isCorrect ? "correct" : "wrong";
+                    fb.classList.remove('hidden');
+                    document.getElementById('next-btn').classList.remove('hidden');
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function loadNextQuestion() {
+            currentQIndex++;
+            if(currentQIndex < questions.length) showQuestion();
+            else showCert();
+        }
+
+        function showCert() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('cert-screen').classList.remove('hidden');
+            document.getElementById('cert-name').innerText = studentName;
+            document.getElementById('cert-code').innerText = schoolCode;
+            document.getElementById('cert-score').innerText = Math.round((score/questions.length)*100);
+        }
+
+        // Admin Role Logic
+        function addQuestion() {
+            const q = document.getElementById('admin-q').value;
+            const a1 = document.getElementById('admin-o1').value;
+            const a2 = document.getElementById('admin-o2').value;
+            const a3 = document.getElementById('admin-o3').value;
+            const correct = parseInt(document.getElementById('admin-correct').value);
+
+            if(!q || !a1 || !a2 || !a3) return alert("Please fill all fields!");
+            
+            questions.push({ q, a: [a1, a2, a3], correct });
+            saveToStorage();
+            renderAdminList();
+            alert("New question added successfully!");
+        }
+
+        function deleteQuestion(index) {
+            if(confirm("Delete this question?")) {
+                questions.splice(index, 1);
+                saveToStorage();
+                renderAdminList();
+            }
+        }
+
+        function renderAdminList() {
+            const list = document.getElementById('admin-q-list');
+            list.innerHTML = "";
+            questions.forEach((q, i) => {
+                list.innerHTML += `
+                    <div class="q-item">
+                        <span>${i+1}. ${q.q}</span>
+                        <button class="delete-btn" onclick="deleteQuestion(${i})">Delete</button>
+                    </div>
+                `;
+            });
+        }
+
+        function saveToStorage() {
+            localStorage.setItem('quizData', JSON.stringify(questions));
+        }
+    </script>
+</body>
+</html>

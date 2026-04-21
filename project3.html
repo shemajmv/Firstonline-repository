@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Quiz - Full Prototype</title>
+    <style>
+        :root { --primary: #4A90E2; --success: #28a745; --danger: #dc3545; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; padding: 40px 20px; }
+        .quiz-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 600px; }
+        
+        /* Layout Sections */
+        #quiz-section, #result-area { display: none; }
+        
+        .progress-container { width: 100%; background: #eee; height: 10px; border-radius: 5px; margin-bottom: 20px; }
+        #progress-bar { width: 0%; height: 100%; background: var(--primary); border-radius: 5px; transition: 0.4s; }
+        
+        .question { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; }
+        .option { display: block; background: #f8f9fa; border: 2px solid #e9ecef; padding: 12px; margin-bottom: 10px; border-radius: 8px; cursor: pointer; }
+        .option.correct { background: #d4edda !important; border-color: var(--success) !important; color: #155724; font-weight: bold; }
+        .option.wrong { background: #f8d7da !important; border-color: var(--danger) !important; color: #721c24; }
+        
+        input[type="text"] { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { width: 100%; padding: 15px; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. LOGIN SECTION -->
+    <div id="login-section" class="quiz-card">
+        <h2>Student Access</h2>
+        <p>Please enter your details to start the assessment.</p>
+        <input type="text" id="studentName" placeholder="Full Name">
+        <input type="text" id="studentID" placeholder="Student ID Code">
+        <button onclick="startQuiz()">Start Quiz</button>
+    </div>
+
+    <!-- 2. QUIZ SECTION -->
+    <div id="quiz-section" class="quiz-card">
+        <div class="progress-container"><div id="progress-bar"></div></div>
+        <div id="question-number" style="font-size: 0.8rem; color: #666; margin-bottom: 10px;"></div>
+        <div class="question" id="questionText"></div>
+        <div id="optionsContainer"></div>
+        <button id="actionBtn" onclick="handleButtonClick()">Submit Answer</button>
+    </div>
+
+    <!-- 3. RESULT SECTION -->
+    <div id="result-area" class="quiz-card" style="text-align: center;">
+        <h2 id="congratsText">Assessment Complete!</h2>
+        <div style="font-size: 2.5rem; color: var(--primary); font-weight: bold; margin: 20px 0;" id="finalScore"></div>
+        <p id="studentInfo"></p>
+        <button onclick="location.reload()">Take Another Quiz</button>
+    </div>
+
+<script>
+    const quizData = [
+        { q: "What does HTML stand for?", a: "HyperText Markup Language", options: ["HyperText Markup Language", "HighText Machine Language", "Hyperlink Text Math Language", "Home Tool Markup Language"] },
+        { q: "Which property is used to change background color in CSS?", a: "background-color", options: ["color", "bgcolor", "background-color", "fill-color"] },
+        { q: "How do you write 'Hello World' in an alert box?", a: "alert('Hello World');", options: ["msg('Hello World');", "alertBox('Hello World');", "alert('Hello World');", "console.log('Hello World');"] },
+        // ... (Add your other 17 questions here)
+    ];
+
+    let currentIdx = 0;
+    let score = 0;
+    let showingError = false;
+
+    function startQuiz() {
+        const name = document.getElementById("studentName").value;
+        const id = document.getElementById("studentID").value;
+
+        if (!name || !id) return alert("Please enter both Name and ID!");
+
+        // Save to LocalStorage
+        localStorage.setItem("activeUser", name);
+        
+        document.getElementById("login-section").style.display = "none";
+        document.getElementById("quiz-section").style.display = "block";
+        renderQuestion();
+    }
+
+    function renderQuestion() {
+        showingError = false;
+        const data = quizData[currentIdx];
+        const btn = document.getElementById("actionBtn");
+        
+        document.getElementById("questionText").innerText = data.q;
+        document.getElementById("question-number").innerText = `Question ${currentIdx + 1} of ${quizData.length}`;
+        document.getElementById("progress-bar").style.width = (currentIdx / quizData.length) * 100 + "%";
+
+        const optionsDiv = document.getElementById("optionsContainer");
+        optionsDiv.innerHTML = "";
+        
+        data.options.forEach(opt => {
+            optionsDiv.innerHTML += `<label class="option"><input type="radio" name="quiz" value="${opt}"> ${opt}</label>`;
+        });
+
+        btn.innerText = "Submit Answer";
+        btn.style.background = "var(--primary)";
+    }
+
+    function handleButtonClick() {
+        const btn = document.getElementById("actionBtn");
+
+        if (showingError) {
+            moveNext();
+            return;
+        }
+
+        const selected = document.querySelector('input[name="quiz"]:checked');
+        if (!selected) return alert("Please select an answer!");
+
+        const correctAnswer = quizData[currentIdx].a;
+
+        if (selected.value === correctAnswer) {
+            score++;
+            moveNext();
+        } else {
+            showingError = true;
+            document.querySelectorAll('.option').forEach(el => {
+                const radio = el.querySelector('input');
+                radio.disabled = true;
+                if (radio.value === correctAnswer) el.classList.add('correct');
+                if (radio.checked) el.classList.add('wrong');
+            });
+            btn.innerText = "Incorrect. Tap to Continue";
+            btn.style.background = "var(--danger)";
+        }
+    }
+
+    function moveNext() {
+        currentIdx++;
+        if (currentIdx < quizData.length) {
+            renderQuestion();
+        } else {
+            showFinalResults();
+        }
+    }
+
+    function showFinalResults() {
+        const name = localStorage.getItem("activeUser");
+        document.getElementById("quiz-section").style.display = "none";
+        document.getElementById("result-area").style.display = "block";
+        document.getElementById("finalScore").innerText = `${score} / ${quizData.length}`;
+        document.getElementById("studentInfo").innerText = `Great job, ${name}! Your results have been saved locally.`;
+    }
+</script>
+</body>
+</html>
